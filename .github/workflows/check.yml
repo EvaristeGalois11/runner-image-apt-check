@@ -46,6 +46,19 @@ jobs:
           sudo cloud-init status --long || true
           sudo grep -h -E 'cc_apt|apt_configure|apt-mirrors|ubuntu\.sources|sources\.list|WARNING|ERROR|Traceback' /var/log/cloud-init.log 2>/dev/null | tail -80 || true
           ls -la --time-style=full-iso /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
+      - name: Files cloud-init wrote, logged size against actual size
+        run: |
+          sudo stat /etc/apt/sources.list.d/ubuntu.sources || true
+          # Keep the last full write of each file; appends log only the appended bytes.
+          sudo grep -oE 'Writing to [^ ]+ - wb: \[[0-9]+\] [0-9]+ bytes' /var/log/cloud-init.log \
+            | awk '{ size[$3] = $7 } END { for (f in size) print f, size[f] }' | sort \
+            | while read -r file logged; do
+                actual=$(sudo stat -c %s "$file" 2> /dev/null || echo missing)
+                if [ "$actual" = 0 ] && [ "$logged" != 0 ]; then tag=EMPTY
+                elif [ "$actual" != "$logged" ]; then tag=CHANGED
+                else tag=same; fi
+                echo "WRITE $tag $file logged=$logged actual=$actual"
+              done
       - name: Install auditd, adding the Ubuntu archive if apt has no source for it
         run: |
           if ! apt-cache show auditd > /dev/null 2>&1; then
