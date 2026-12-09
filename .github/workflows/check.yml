@@ -43,8 +43,9 @@ jobs:
           done
       - name: Provisioning logs
         run: |
-          sudo grep -h -i -E 'apt|sources\.list|mirror' /var/log/cloud-init.log /var/log/cloud-init-output.log 2>/dev/null | tail -60 || true
-          sudo journalctl -b --no-pager 2>/dev/null | grep -i -E 'apt|sources\.list|mirror' | tail -60 || true
+          sudo cloud-init status --long || true
+          sudo grep -h -E 'cc_apt|apt_configure|apt-mirrors|ubuntu\.sources|sources\.list|WARNING|ERROR|Traceback' /var/log/cloud-init.log 2>/dev/null | tail -80 || true
+          ls -la --time-style=full-iso /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
       - name: Install auditd, adding the Ubuntu archive if apt has no source for it
         run: |
           if ! apt-cache show auditd > /dev/null 2>&1; then
