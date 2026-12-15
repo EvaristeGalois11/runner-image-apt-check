@@ -1,0 +1,32 @@
+name: Microsoft apt 403
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    name: ${{ matrix.os }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Read the Microsoft repository with apt, response headers included
+        run: |
+          echo "IMAGE $ImageOS $ImageVersion"
+          source=$(ls /etc/apt/sources.list.d/microsoft-prod.*)
+          cat "$source"
+          for try in 1 2 3 4 5; do
+            echo "TRY $try $(date -u +%FT%TZ)"
+            sudo apt-get update -o Debug::Acquire::https=true \
+              -o Dir::Etc::sourcelist="$source" -o Dir::Etc::sourceparts=- \
+              > try.log 2>&1 && code=0 || code=$?
+            cat try.log
+            if grep -q -E '403 +Forbidden' try.log; then result=FORBIDDEN
+            elif [ "$code" != 0 ] || grep -q -E '^(W|E|Err)' try.log; then result=OTHER
+            else result=ok; fi
+            echo "RESULT $result try=$try exit=$code $(date -u +%FT%TZ)"
+            sleep 10
+          done
