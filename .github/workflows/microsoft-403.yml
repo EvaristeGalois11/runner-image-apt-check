@@ -25,7 +25,7 @@ jobs:
               > try.log 2>&1 && code=0 || code=$?
             cat try.log
             if grep -q -E '403 +Forbidden' try.log; then result=FORBIDDEN
-            elif [ "$code" != 0 ] || grep -q -E '^(W|E|Err)' try.log; then result=OTHER
+            elif [ "$code" != 0 ] || grep -q -E '^(W|E|Err):' try.log; then result=OTHER
             else result=ok; fi
             echo "RESULT $result try=$try exit=$code $(date -u +%FT%TZ)"
             sleep 10
