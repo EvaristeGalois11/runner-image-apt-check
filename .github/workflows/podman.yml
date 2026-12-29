@@ -1,0 +1,68 @@
+name: Podman sandbox
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start SonarQube
+        run: docker run -d --name sonarqube -p 127.0.0.1:9000:9000 -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true sonarqube:community
+      - name: Image
+        run: |
+          echo "IMAGE $ImageOS $ImageVersion"
+          podman --version
+          echo "bwrap: $(command -v bwrap || echo missing)"
+          echo "node: $(readlink -f "$(command -v node)")"
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          grep "^$USER:" /etc/subuid /etc/subgid || true
+      - name: Sandbox checks
+        run: podman/checks.sh
+      - name: Wait for SonarQube
+        run: |
+          for _ in $(seq 120); do
+            curl -s http://127.0.0.1:9000/api/system/status | grep -q '"UP"' && break
+            sleep 2
+          done
+          curl -sf -u admin:admin http://127.0.0.1:9000/api/users/change_password -d login=admin -d previousPassword=admin --data-urlencode 'password=Throwaway-123!'
+          curl -sf -u 'admin:Throwaway-123!' http://127.0.0.1:9000/api/user_tokens/generate -d name=t | jq -r .token > "$RUNNER_TEMP/token"
+          test -s "$RUNNER_TEMP/token"
+      - name: Analyse with and without the sandbox
+        run: |
+          curl -sSfo "$RUNNER_TEMP/cli.zip" https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-8.1.0.6389-linux-x64.zip
+          unzip -q "$RUNNER_TEMP/cli.zip" -d "$RUNNER_TEMP/x" && mv "$RUNNER_TEMP"/x/* "$RUNNER_TEMP/cli"
+          podman/scan.sh none 9401 > none.log 2>&1 & a=$!
+          podman/scan.sh podman 9402 > podman.log 2>&1 & b=$!
+          wait $a && none=0 || none=$?
+          wait $b && sandboxed=0 || sandboxed=$?
+          tail -n 25 none.log podman.log
+          echo "RESULT exit codes: none=$none podman=$sandboxed"
+          [ "$none$sandboxed" = 00 ]
+      - name: Compare
+        run: |
+          for _ in $(seq 60); do
+            curl -sf -u 'admin:Throwaway-123!' http://127.0.0.1:9000/api/ce/activity_status | jq -e '.pending + .inProgress == 0' > /dev/null && break
+            sleep 1
+          done
+          for kind in none podman; do
+            curl -sf -H "Authorization: Bearer $(cat "$RUNNER_TEMP/token")" "http://127.0.0.1:9000/api/issues/search?components=$kind&ps=500" |
+              jq -r '.issues[] | "\(.rule) \(.component | sub("^[^:]*:"; "")) \(.line)"' | sort > "$RUNNER_TEMP/issues-$kind"
+            sort -u "$RUNNER_TEMP/requests-$kind.log" > "$RUNNER_TEMP/paths-$kind"
+            echo "RESULT $kind: $(wc -l < "$RUNNER_TEMP/issues-$kind") issues, $(wc -l < "$RUNNER_TEMP/paths-$kind") different requests"
+          done
+          diff "$RUNNER_TEMP/issues-none" "$RUNNER_TEMP/issues-podman"
+          test -s "$RUNNER_TEMP/issues-podman" && echo "RESULT issues: identical"
+          grep SANDBOX podman.log
