@@ -1,0 +1,5 @@
+name: Stopped
+description: Waits for a long command in the sandbox, so that the runner has to stop it.
+runs:
+  using: node24
+  main: index.mjs

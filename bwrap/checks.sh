@@ -34,7 +34,7 @@ refused "nested user namespace" /usr/bin/unshare -Ur /usr/bin/true
 inside /usr/bin/bash -c 'echo ok > written' && [ -O "$base/work/written" ] && result "work directory" "writable, owned by the runner's user" || bad "work directory" WRONG
 rm -f "$here/x"
 for signal in KILL TERM INT; do
-  node "$here/parent.mjs" "$base/work" 4711 & parent=$!
+  RUNNER_TEMP="$base" node "$here/stopped/index.mjs" 4711 & parent=$!
   for _ in $(seq 50); do pgrep -fx '(/usr/bin/)?sleep 4711' > /dev/null && break; sleep .1; done
   pgrep -fx '(/usr/bin/)?sleep 4711' > /dev/null || bad "parent killed by $signal" "the sandbox never started"
   kill -s "$signal" "$parent"; wait "$parent" 2> /dev/null; sleep 1

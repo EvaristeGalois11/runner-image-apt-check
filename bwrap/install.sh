@@ -16,7 +16,7 @@ if [ ! -x /usr/bin/bwrap ]; then
   ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=/dev/null
     -o APT::Get::List-Cleanup=0 -o DPkg::Lock::Timeout=60)
   sudo -n apt-get "${ubuntu[@]}" update
-  sudo -n DEBIAN_FRONTEND=noninteractive apt-get "${ubuntu[@]}" install -y --no-install-recommends bubblewrap
+  sudo -n DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get "${ubuntu[@]}" install -y --no-install-recommends bubblewrap
   steps+=("package installed")
   works && finish "${steps[*]}"
 fi

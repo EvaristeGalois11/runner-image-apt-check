@@ -46,8 +46,10 @@ jobs:
         id: stopped
         timeout-minutes: 1
         continue-on-error: true
-        run: mkdir "$RUNNER_TEMP/stopped" && node bwrap/parent.mjs "$RUNNER_TEMP/stopped" 4712
+        uses: ./bwrap/stopped
       - name: Look for leftovers
+        id: leftovers
+        continue-on-error: true
         run: |
           [ "${{ steps.stopped.outcome }}" = failure ] || [ "${{ steps.stopped.outcome }}" = cancelled ]
           if pgrep -fa 'sleep 4712'; then echo "RESULT step stopped by the runner: sandbox STILL RUNS"; exit 1; fi
@@ -87,3 +89,6 @@ jobs:
           diff "$RUNNER_TEMP/issues-none" "$RUNNER_TEMP/issues-bwrap"
           test -s "$RUNNER_TEMP/issues-bwrap" && echo "RESULT issues: identical"
           grep SANDBOX bwrap.log
+      - name: Fail on leftovers
+        if: steps.leftovers.outcome != 'success'
+        run: exit 1
